@@ -1,0 +1,55 @@
+name: RPE Cloud - SkillSpector
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-skill-scan:
+    name: Static security scan (no LLM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out RPE Video Studio
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        run: python -m pip install --user uv
+
+      - name: Install NVIDIA SkillSpector
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          uv tool install --python 3.13 skillspector
+          skillspector --version
+
+      - name: Run static scan
+        id: scan
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          skillspector scan ./.rpe/skills/rpe-video-studio --no-llm --format json --output reports/skillspector.json
+
+      - name: Upload scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpe-skillspector-report
+          path: reports/skillspector.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report scan result
+        if: always()
+        run: |
+          if [ "${{ steps.scan.outcome }}" = "success" ]; then
+            echo "Static scan completed. Download the rpe-skillspector-report artifact to review the JSON report."
+          else
+            echo "::warning::SkillSpector did not complete successfully. Review the step logs."
+          fi
