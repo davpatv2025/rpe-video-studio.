@@ -1,0 +1,2 @@
+# La CLI oficial nanolize se instala con uv desde NVLabs.
+# No se agregan dependencias Python ficticias al scaffold RPE.
