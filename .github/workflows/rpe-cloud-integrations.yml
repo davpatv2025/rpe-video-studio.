@@ -1,0 +1,54 @@
+name: RPE Cloud - Integration checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-upstream:
+    name: Inspect upstream repositories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Agent-Reach
+            repository: Panniantong/Agent-Reach
+          - project: Ponytail
+            repository: DietrichGebert/ponytail
+          - project: Lemo-Opuscar
+            repository: lemomo-ai/lemo-opuscar
+          - project: FreeLLMAPI
+            repository: tashfeenahmed/freellmapi
+    steps:
+      - name: Checkout upstream source for inspection only
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          path: upstream
+
+      - name: Record project metadata
+        shell: bash
+        run: |
+          mkdir -p reports
+          {
+            echo "Project: ${{ matrix.project }}"
+            echo "Repository: ${{ matrix.repository }}"
+            echo "Checked at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "Top-level files:"
+            find upstream -maxdepth 2 -type f | sort | head -200
+            echo
+            echo "Manifest files:"
+            find upstream -maxdepth 3 \( -name package.json -o -name pyproject.toml -o -name requirements.txt -o -name Dockerfile -o -name docker-compose.yml -o -name compose.yaml \) -print
+          } > "reports/${{ matrix.project }}.txt"
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpe-${{ matrix.project }}-inspection
+          path: reports/${{ matrix.project }}.txt
+          retention-days: 14
