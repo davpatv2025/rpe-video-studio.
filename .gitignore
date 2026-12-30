@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Nano / render outputs
+nanolize-runs/
+outputs/
+renders/
+*.blend1
+*.mp4
+*.mov
+*.wav
+
+# Local configuration and secrets
+.env.*
+secrets/
+credentials/
