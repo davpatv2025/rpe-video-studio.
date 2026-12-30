@@ -1,0 +1,92 @@
+name: RPE Cloud - Install requested skills
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-skills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout RPE Video Studio
+        uses: actions/checkout@v4
+
+      - name: Fetch six upstream projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upstream packages/skills packages/source
+          git clone --depth 1 https://github.com/guillaumemeyer/watermarks-remover.git upstream/watermarks-remover
+          git clone --depth 1 https://github.com/ComposioHQ/awesome-claude-skills.git upstream/awesome-claude-skills
+          git clone --depth 1 https://github.com/ToolMonsters/hand-raisers.git upstream/hand-raisers
+          git clone --depth 1 https://github.com/AKCodez/identity-eraser.git upstream/identity-eraser
+          git clone --depth 1 https://github.com/Oldcircle/geo-sleuth.git upstream/geo-sleuth
+          git clone --depth 1 https://github.com/Jakeschincariol/replica-skill.git upstream/replica-skill
+
+      - name: Package Agent Skills only
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          roots = [Path("upstream") / n for n in [
+              "watermarks-remover", "awesome-claude-skills", "hand-raisers",
+              "identity-eraser", "geo-sleuth", "replica-skill"
+          ]]
+          out = Path("packages/skills")
+          seen = set()
+          for root in roots:
+              for skill_file in root.rglob("SKILL.md"):
+                  rel = skill_file.relative_to(root)
+                  # Keep only skill folders; do not execute or package services/binaries.
+                  slug = root.name + "-" + skill_file.parent.name
+                  if slug in seen:
+                      continue
+                  seen.add(slug)
+                  dest = out / slug
+                  dest.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(skill_file, dest / "SKILL.md")
+                  for child in ("references", "scripts"):
+                      src = skill_file.parent / child
+                      if src.is_dir() and child == "references":
+                          shutil.copytree(src, dest / child, dirs_exist_ok=True)
+          print(f"Packaged {len(seen)} skill folders")
+          if not seen:
+              raise SystemExit("No SKILL.md files found; refusing to create an empty package")
+          PY
+          cat > packages/INSTALLATION_NOTES.txt <<'EOF'
+          RPE Video Studio — requested skills package
+
+          This package contains SKILL.md instructions and reference material only.
+          It does not run upstream scripts, start servers, install dependencies,
+          connect paid APIs, access browsers, submit opt-out forms, or process photos.
+
+          Install a skill by copying its folder into the skills directory of a
+          compatible local agent (for example .agents/skills/ for Codex).
+          Some skills require external products or connectors:
+          - hand-raisers requires Bright Data Pro and is not free to operate.
+          - identity-eraser requires Claude Code + Claude-in-Chrome and your own
+            browser session; never put personal identity data in this repository.
+          - watermarks-remover's full skill requires its separate HTTP service.
+          - geo-sleuth can infer precise photo locations; use only your own photos
+            or photos you are authorized to analyze.
+          - competitive-ads-extractor must be used only with public ad sources and
+            for original analysis, not copying creatives.
+          - replica-skill must be used clean-room: do not copy proprietary code,
+            branding, text, assets or private APIs.
+
+          The upstream repositories are cloned at workflow time. Review their
+          current licenses and instructions before redistributing or running code.
+          EOF
+
+      - name: Upload installable skills package
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpe-requested-skills
+          path: packages/
+          if-no-files-found: error
+          retention-days: 14
